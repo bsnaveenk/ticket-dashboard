@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticket Resolution Dashboard - Cloud Engineering Team</title>
+    <meta name="description" content="Dynamic dashboard for analyzing Salesforce ticket resolution reports">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+        
+        .header h1 {
+            color: #2c3e50;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+        
+        .header p {
+            color: #7f8c8d;
+            font-size: 1.2em;
+        }
+        
+        .upload-section {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+        
+        .upload-area {
+            border: 3px dashed #3498db;
+            border-radius: 12px;
+            padding: 40px 20px;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #2980b9;
+            background: #e3f2fd;
+            transform: translateY(-2px);
+        }
+        
+        .upload-icon {
+            font-size: 3em;
+            color: #3498db;
+            margin-bottom: 15px;
+        }
+        
+        .upload-text {
+            font-size: 1.2em;
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        
+        .upload-subtext {
+            color: #7f8c8d;
+            font-size: 0.95em;
+        }
+        
+        #fileInput {
+            display: none;
+        }
+        
+        .file-info {
+            background: #27ae60;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            display: none;
+        }
+        
+        .processing {
+            background: #f39c12;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            display: none;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-number {
+            font-size: 3em;
+            font-weight: 700;
+            color: #3498db;
+            display: block;
+        }
+        
+        .stat-label {
+            color: #7f8c8d;
+            font-size: 1.1em;
+            margin-top: 10px;
+        }
+        
+        .charts-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        
+        .chart-container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .chart-title {
+            font-size: 1.4em;
+            color: #2c3e50;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: 600;
+        }
+        
+        .table-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+        
+        .table-header {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            padding: 20px;
+            font-size: 1.3em;
+            font-weight: 600;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #ecf0f1;
+        }
+        
+        th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        tr:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .rank {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.9em;
+        }
+        
+        .top-performer {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+        }
+        
+        .high-performer {
+            background: linear-gradient(135deg, #27ae60, #229954);
+        }
+        
+        .progress-bar {
+            background-color: #ecf0f1;
+            border-radius: 10px;
+            height: 20px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        
+        .progress-fill {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        
+        .insights {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .insights h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-size: 1.4em;
+        }
+        
+        .insight-item {
+            background: #f8f9fa;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #3498db;
+            border-radius: 0 8px 8px 0;
+        }
+        
+        .dashboard-content {
+            display: none;
+        }
+        
+        .no-data {
+            text-align: center;
+            padding: 50px;
+            color: #7f8c8d;
+            font-size: 1.2em;
+        }
+        
+        .error {
+            background: #e74c3c;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            display: none;
+        }
+        
+        @media (max-width: 768px) {
+            .charts-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Cloud Engineering Team Performance Dashboard</h1>
+            <p>Dynamic Ticket Resolution Report</p>
+        </div>
+        
+        <div class="upload-section">
+            <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">📁</div>
+                <div class="upload-text">Upload Your Salesforce Report</div>
+                <div class="upload-subtext">Click to browse or drag & drop CSV/Excel files here<br>
+                Supports: .csv, .xls, .xlsx files</div>
+                <input type="file" id="fileInput" accept=".csv,.xls,.xlsx" />
+            </div>
+            <div class="file-info" id="fileInfo"></div>
+            <div class="processing" id="processing">Processing file... Please wait.</div>
+            <div class="error" id="error"></div>
+        </div>
+        
+        <div class="dashboard-content" id="dashboardContent">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-number" id="totalTickets">0</span>
+                    <div class="stat-label">Total Tickets Resolved</div>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-number" id="teamMembers">0</span>
+                    <div class="stat-label">Team Members</div>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-number" id="avgPerPerson">0</span>
+                    <div class="stat-label">Average per Person</div>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-number" id="dateRange">-</span>
+                    <div class="stat-label">Reporting Period</div>
+                </div>
+            </div>
+            
+            <div class="charts-container">
+                <div class="chart-container">
+                    <div class="chart-title">Team Performance Overview</div>
+                    <canvas id="teamChart" width="400" height="300"></canvas>
+                </div>
+                <div class="chart-container">
+                    <div class="chart-title">Ticket Types Distribution</div>
+                    <canvas id="typeChart" width="400" height="300"></canvas>
+                </div>
+            </div>
+            
+            <div class="table-container">
+                <div class="table-header">
+                    Individual Performance Rankings
+                </div>
+                <table id="performanceTable">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Team Member</th>
+                            <th>Tickets Resolved</th>
+                            <th>Performance Visual</th>
+                            <th>% of Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Data will be populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="insights" id="insights">
+                <h3>Key Insights & Recommendations</h3>
+                <div id="insightsList">
+                    <!-- Insights will be generated dynamically -->
+                </div>
+            </div>
+        </div>
+        
+        <div class="no-data" id="noData">
+            <h3>📊 Ready for Data Analysis</h3>
+            <p>Upload your Salesforce ticket report to see detailed performance analytics and insights.</p>
+        </div>
+    </div>
+
+    <script>
+        let teamChart, typeChart;
+        let currentData = null;
+
+        // File upload handling
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.querySelector('.upload-area');
+        const fileInfo = document.getElementById('fileInfo');
+        const processing = document.getElementById('processing');
+        const errorDiv = document.getElementById('error');
+        const dashboardContent = document.getElementById('dashboardContent');
+        const noData = document.getElementById('noData');
+
+        // Drag and drop functionality
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function showError(message) {
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            processing.style.display = 'none';
+            fileInfo.style.display = 'none';
+        }
+
+        function hideError() {
+            errorDiv.style.display = 'none';
+        }
+
+        function handleFile(file) {
+            hideError();
+            processing.style.display = 'block';
+            fileInfo.style.display = 'none';
+
+            const fileName = file.name;
+            const fileExtension = fileName.split('.').pop().toLowerCase();
+
+            // Show file info
+            setTimeout(() => {
+                fileInfo.innerHTML = `
+                    <strong>📄 File Selected:</strong> ${fileName}<br>
+                    <strong>📏 Size:</strong> ${(file.size / 1024).toFixed(2)} KB<br>
+                    <strong>📅 Last Modified:</strong> ${new Date(file.lastModified).toLocaleString()}
+                `;
+                fileInfo.style.display = 'block';
+            }, 500);
+
+            if (fileExtension === 'csv') {
+                parseCSV(file);
+            } else if (fileExtension === 'xls' || fileExtension === 'xlsx') {
+                parseExcel(file);
+            } else {
+                showError('Please upload a valid CSV, XLS, or XLSX file.');
+                return;
+            }
+        }
+
+        function parseCSV(file) {
+            Papa.parse(file, {
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    processing.style.display = 'none';
+                    if (results.errors.length > 0) {
+                        console.warn('CSV parsing warnings:', results.errors);
+                    }
+                    processData(results.data);
+                },
+                error: function(error) {
+                    showError('Error parsing CSV file: ' + error.message);
+                }
+            });
+        }
+
+        function parseExcel(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                    
+                    processing.style.display = 'none';
+                    processData(jsonData);
+                } catch (error) {
+                    showError('Error parsing Excel file: ' + error.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function processData(data) {
+            if (!data || data.length === 0) {
+                showError('The uploaded file appears to be empty or invalid.');
+                return;
+            }
+
+            // Detect column names (case-insensitive)
+            const sampleRow = data[0];
+            const columnMapping = detectColumns(sampleRow);
+            
+            if (!columnMapping.caseOwner) {
+                showError('Could not find Case Owner column. Please ensure your file has columns like "Case Owner", "Assigned To", or "Owner".');
+                return;
+            }
+
+            // Filter closed tickets
+            const closedTickets = data.filter(ticket => {
+                if (columnMapping.status) {
+                    return ticket[columnMapping.status] && 
+                           ticket[columnMapping.status].toString().toLowerCase().includes('closed');
+                }
+                if (columnMapping.closed) {
+                    return ticket[columnMapping.closed] === 1 || ticket[columnMapping.closed] === '1';
+                }
+                return true; // If no status column found, assume all are closed
+            });
+
+            if (closedTickets.length === 0) {
+                showError('No closed tickets found in the data. Please check your file format.');
+                return;
+            }
+
+            // Group by case owner
+            const ownerStats = {};
+            const ticketTypes = {};
+
+            closedTickets.forEach(ticket => {
+                const owner = ticket[columnMapping.caseOwner];
+                if (!owner) return;
+
+                // Count by owner
+                if (!ownerStats[owner]) {
+                    ownerStats[owner] = 0;
+                }
+                ownerStats[owner]++;
+
+                // Count by type if available
+                if (columnMapping.type && ticket[columnMapping.type]) {
+                    const type = ticket[columnMapping.type];
+                    if (!ticketTypes[type]) {
+                        ticketTypes[type] = 0;
+                    }
+                    ticketTypes[type]++;
+                }
+            });
+
+            // Convert to array and sort
+            const sortedOwnerStats = Object.entries(ownerStats)
+                .map(([owner, count]) => ({ owner, tickets: count }))
+                .sort((a, b) => b.tickets - a.tickets);
+
+            // Calculate date range
+            let dateRange = 'N/A';
+            if (columnMapping.dateOpened) {
+                const dates = closedTickets
+                    .map(ticket => {
+                        const dateStr = ticket[columnMapping.dateOpened];
+                        return dateStr ? new Date(dateStr) : null;
+                    })
+                    .filter(date => date && !isNaN(date.getTime()));
+                
+                if (dates.length > 0) {
+                    const minDate = new Date(Math.min(...dates));
+                    const maxDate = new Date(Math.max(...dates));
+                    const daysDiff = Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24));
+                    dateRange = `${daysDiff} days`;
+                }
+            }
+
+            // Store processed data
+            currentData = {
+                ownerStats: sortedOwnerStats,
+                ticketTypes: ticketTypes,
+                totalClosed: closedTickets.length,
+                totalMembers: sortedOwnerStats.length,
+                dateRange: dateRange
+            };
+
+            // Update dashboard
+            updateDashboard();
+            
+            // Show dashboard
+            noData.style.display = 'none';
+            dashboardContent.style.display = 'block';
+        }
+
+        function detectColumns(sampleRow) {
+            const keys = Object.keys(sampleRow);
+            const mapping = {};
+
+            // Case owner patterns
+            const ownerPatterns = ['case owner', 'owner', 'assigned to', 'assignee', 'case_owner'];
+            mapping.caseOwner = keys.find(key => 
+                ownerPatterns.some(pattern => 
+                    key.toLowerCase().includes(pattern)
+                )
+            );
+
+            // Status patterns
+            const statusPatterns = ['status', 'state', 'case status'];
+            mapping.status = keys.find(key => 
+                statusPatterns.some(pattern => 
+                    key.toLowerCase().includes(pattern)
+                )
+            );
+
+            // Type patterns
+            const typePatterns = ['type', 'category', 'case type', 'ticket type'];
+            mapping.type = keys.find(key => 
+                typePatterns.some(pattern => 
+                    key.toLowerCase().includes(pattern)
+                )
+            );
+
+            // Date patterns
+            const datePatterns = ['date', 'opened', 'created', 'time'];
+            mapping.dateOpened = keys.find(key => 
+                datePatterns.some(pattern => 
+                    key.toLowerCase().includes(pattern)
+                )
+            );
+
+            // Closed column patterns
+            const closedPatterns = ['closed'];
+            mapping.closed = keys.find(key => 
+                closedPatterns.some(pattern => 
+                    key.toLowerCase() === pattern
+                )
+            );
+
+            return mapping;
+        }
+
+        function updateDashboard() {
+            if (!currentData) return;
+
+            // Update statistics
+            document.getElementById('totalTickets').textContent = currentData.totalClosed;
+            document.getElementById('teamMembers').textContent = currentData.totalMembers;
+            document.getElementById('avgPerPerson').textContent = 
+                (currentData.totalClosed / currentData.totalMembers).toFixed(1);
+            document.getElementById('dateRange').textContent = currentData.dateRange;
+
+            // Update charts
+            updateCharts();
+            
+            // Update table
+            updateTable();
+            
+            // Update insights
+            updateInsights();
+        }
+
+        function updateCharts() {
+            // Destroy existing charts
+            if (teamChart) teamChart.destroy();
+            if (typeChart) typeChart.destroy();
+
+            // Team performance chart
+            const teamCtx = document.getElementById('teamChart').getContext('2d');
+            const topPerformers = currentData.ownerStats.slice(0, 10); // Show top 10
+
+            teamChart = new Chart(teamCtx, {
+                type: 'bar',
+                data: {
+                    labels: topPerformers.map(member => {
+                        const names = member.owner.split(' ');
+                        return names.length > 1 ? names[0] + ' ' + names[1] : member.owner;
+                    }),
+                    datasets: [{
+                        label: 'Tickets Resolved',
+                        data: topPerformers.map(member => member.tickets),
+                        backgroundColor: [
+                            '#e74c3c', '#f39c12', '#27ae60', '#3498db', '#9b59b6',
+                            '#1abc9c', '#34495e', '#f1c40f', '#e67e22', '#2ecc71'
+                        ],
+                        borderColor: '#2c3e50',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: { beginAtZero: true },
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Ticket types chart (if data available)
+            if (Object.keys(currentData.ticketTypes).length > 0) {
+                const typeCtx = document.getElementById('typeChart').getContext('2d');
+                
+                typeChart = new Chart(typeCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(currentData.ticketTypes),
+                        datasets: [{
+                            data: Object.values(currentData.ticketTypes),
+                            backgroundColor: [
+                                '#3498db', '#e74c3c', '#f39c12', '#27ae60',
+                                '#9b59b6', '#1abc9c', '#34495e', '#f1c40f'
+                            ],
+                            borderWidth: 2,
+                            borderColor: '#fff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 15,
+                                    usePointStyle: true
+                                }
+                            }
+                        }
+                    }
+                });
+            } else {
+                // Show placeholder if no type data
+                const typeCtx = document.getElementById('typeChart').getContext('2d');
+                typeChart = new Chart(typeCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['All Tickets'],
+                        datasets: [{
+                            data: [currentData.totalClosed],
+                            backgroundColor: ['#3498db'],
+                            borderWidth: 2,
+                            borderColor: '#fff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 15,
+                                    usePointStyle: true
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateTable() {
+            const tbody = document.querySelector('#performanceTable tbody');
+            tbody.innerHTML = '';
+
+            const maxTickets = Math.max(...currentData.ownerStats.map(member => member.tickets));
+
+            currentData.ownerStats.forEach((member, index) => {
+                const row = tbody.insertRow();
+                const percentage = ((member.tickets / currentData.totalClosed) * 100).toFixed(1);
+                const progressWidth = (member.tickets / maxTickets) * 100;
+                
+                let rankClass = 'rank';
+                if (index === 0) rankClass += ' top-performer';
+                else if (index < 3) rankClass += ' high-performer';
+                
+                row.innerHTML = `
+                    <td><span class="${rankClass}">${index + 1}</span></td>
+                    <td>${member.owner}</td>
+                    <td><strong>${member.tickets}</strong></td>
+                    <td>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${progressWidth}%"></div>
+                        </div>
+                    </td>
+                    <td>${percentage}%</td>
+                `;
+            });
+        }
+
+        function updateInsights() {
+            const insightsList = document.getElementById('insightsList');
+            const topPerformer = currentData.ownerStats[0];
+            const top3 = currentData.ownerStats.slice(0, 3);
+            const top3Percentage = (top3.reduce((sum, member) => sum + member.tickets, 0) / currentData.totalClosed * 100).toFixed(1);
+            
+            const closureRate = ((currentData.totalClosed / (currentData.totalClosed + 5)) * 100).toFixed(1); // Estimate
+            
+            let mostCommonType = 'Various types';
+            if (Object.keys(currentData.ticketTypes).length > 0) {
+                mostCommonType = Object.entries(currentData.ticketTypes)
+                    .sort((a, b) => b[1] - a[1])[0][0];
+            }
+
+            insightsList.innerHTML = `
+                <div class="insight-item">
+                    <strong>Top Performer:</strong> ${topPerformer.owner} leads with ${topPerformer.tickets} tickets resolved (${(topPerformer.tickets/currentData.totalClosed*100).toFixed(1)}% of total workload)
+                </div>
+                <div class="insight-item">
+                    <strong>Consistent Contributors:</strong> Top 3 performers handle ${top3Percentage}% of all tickets
+                </div>
+                <div class="insight-item">
+                    <strong>Team Distribution:</strong> Work is distributed across ${currentData.totalMembers} team members
+                </div>
+                <div class="insight-item">
+                    <strong>Average Performance:</strong> ${(currentData.totalClosed/currentData.totalMembers).toFixed(1)} tickets per team member on average
+                </div>
+                ${Object.keys(currentData.ticketTypes).length > 0 ? `
+                <div class="insight-item">
+                    <strong>Common Work Type:</strong> ${mostCommonType} represents the most frequent ticket category
+                </div>` : ''}
+            `;
+        }
+
+        // Initialize with sample message
+        document.addEventListener('DOMContentLoaded', function() {
+            noData.style.display = 'block';
+            dashboardContent.style.display = 'none';
+        });
+    </script>
+</body>
+</html>
